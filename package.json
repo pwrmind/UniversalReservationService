@@ -1,0 +1,21 @@
+{
+  "name": "universal-reservation-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Node.js web service for universal resource reservation, built from the src/UniverstalReservationSystem.ts sketch",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "dev": "node --watch src/index.ts",
+    "demo": "node scripts/demo.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

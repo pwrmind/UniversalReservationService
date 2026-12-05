@@ -4,7 +4,13 @@
       "Bash(node *)",
       "Bash(git *)",
       "Bash(npm *)",
-      "Bash(dir *)"
+      "Bash(dir *)",
+      "Bash(curl *)",
+      "Bash(echo.)",
+      "Bash(findstr *)",
+      "Bash(npx *)",
+      "Bash(more *)",
+      "Bash(taskkill *)"
     ]
   },
   "$version": 4
