@@ -68,3 +68,17 @@ export const readJsonBody = async (request: IncomingMessage): Promise<unknown> =
     throw new RequestBodyError('Request body is not valid JSON', 400, errorCodes.VALIDATION);
   }
 };
+
+/**
+ * Тело запроса как объект: массивы и скаляры отклоняются здесь, чтобы
+ * маршрутам не приходилось проверять форму полезной нагрузки.
+ */
+export const readJsonObject = async (
+  request: IncomingMessage
+): Promise<Record<string, unknown>> => {
+  const body = await readJsonBody(request);
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw new RequestBodyError('Request body must be a JSON object', 400, errorCodes.VALIDATION);
+  }
+  return body as Record<string, unknown>;
+};

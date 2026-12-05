@@ -205,6 +205,56 @@ test('тело запроса: невалидный JSON — 400, слишком
   assert.equal(huge.status, 413);
 });
 
+test('тело запроса: не объект — 400', async () => {
+  const asArray = await fetch(`${baseUrl}/resources`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-user-id': adminId },
+    body: '[1,2,3]'
+  });
+  assert.equal(asArray.status, 400);
+
+  const asScalar = await fetch(`${baseUrl}/reservations`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-user-id': guestId },
+    body: '"nope"'
+  });
+  assert.equal(asScalar.status, 400);
+});
+
+test('GET /reservations: фильтр по диапазону и проверка его параметров', async () => {
+  const start = Date.now() + 11 * DAY;
+  const created = await call('POST', '/reservations', {
+    userId: guestId,
+    body: { resourceId, userId: guestId, timeSlot: { start, end: start + 60 * 60 * 1000 }, purpose: 'Range' }
+  });
+  assert.equal(created.status, 201);
+
+  const inRange = await call('GET', `/reservations?from=${start - 1000}&to=${start + 2000}`, { userId: guestId });
+  assert.equal(inRange.status, 200);
+  assert.ok(inRange.body.items.some((item: { id: string }) => item.id === created.body.items[0].id));
+
+  const outOfRange = await call('GET', `/reservations?from=${start + 10 * DAY}&to=${start + 11 * DAY}`, { userId: guestId });
+  assert.equal(outOfRange.status, 200);
+  assert.equal(outOfRange.body.items.some((item: { id: string }) => item.id === created.body.items[0].id), false);
+
+  const partial = await call('GET', `/reservations?from=${start}`, { userId: guestId });
+  assert.equal(partial.status, 400);
+
+  const notANumber = await call('GET', `/reservations?from=abc&to=${start}`, { userId: guestId });
+  assert.equal(notANumber.status, 400);
+});
+
+test('GET /users/:id и /resources/:id: 404 в едином формате ошибки', async () => {
+  const user = await call('GET', '/users/missing', { userId: adminId });
+  assert.equal(user.status, 404);
+  assert.equal(user.body.error.code, 'NOT_FOUND');
+  assert.equal(user.body.error.message, 'User not found');
+
+  const resource = await call('GET', '/resources/missing', { userId: adminId });
+  assert.equal(resource.status, 404);
+  assert.equal(resource.body.error.message, 'Resource not found');
+});
+
 test('GET /events: SSE-поток доставляет доменные события', async () => {
   const controller = new AbortController();
   const response = await fetch(`${baseUrl}/events?resourceId=${resourceId}`, {

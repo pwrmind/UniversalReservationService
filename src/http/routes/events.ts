@@ -3,7 +3,7 @@
 // ================================================================
 
 import { resolveActor } from '../context.ts';
-import { sendJson } from '../json.ts';
+import { requirePermission } from '../guards.ts';
 import { Permissions } from '../../domain/types.ts';
 import type { ReservationEvent, ReservationEventType } from '../../domain/types.ts';
 import { RESERVATION_EVENT_TYPES } from '../../domain/types.ts';
@@ -15,10 +15,7 @@ const HEARTBEAT_MS = 15_000;
 export const registerEventRoutes = (router: Router, system: ReservationSystem): void => {
   router.get('/events', (context: RouteContext) => {
     const actor = resolveActor(system, context.request);
-    if (!actor.permissions.includes(Permissions.ViewReservations)) {
-      sendJson(context.response, 403, { error: { code: 'FORBIDDEN', message: 'Missing permission: view_reservations' } });
-      return;
-    }
+    requirePermission(actor, Permissions.ViewReservations);
 
     const filter = context.query.get('resourceId');
     const response = context.response;

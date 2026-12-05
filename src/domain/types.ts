@@ -41,6 +41,12 @@ export interface TimeSlot {
   end: Timestamp;
 }
 
+/** Полуоткрытый диапазон выборки: [from, to). */
+export interface TimeRange {
+  from: Timestamp;
+  to: Timestamp;
+}
+
 export interface RecurrenceRule {
   frequency: 'daily' | 'weekly' | 'monthly';
   interval: number;

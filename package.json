@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Node.js web service for universal resource reservation, built from the src/UniverstalReservationSystem.ts sketch",
+  "description": "Node.js web service for universal resource reservation (domain / application / http layers)",
   "engines": {
     "node": ">=22.18.0"
   },

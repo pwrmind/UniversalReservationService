@@ -11,7 +11,7 @@ import type {
   RecurrenceRule,
   ReservationPriority,
   ReservationStatus,
-  Resource,
+  TimeRange,
   TimeSlot
 } from './types.ts';
 import { RESERVATION_PRIORITIES, RESERVATION_STATUSES } from './types.ts';
@@ -28,6 +28,10 @@ export const isNonEmptyString = (value: unknown): value is string =>
 
 export const timeSlotsOverlap = (a: TimeSlot, b: TimeSlot): boolean =>
   a.start < b.end && a.end > b.start;
+
+/** Пересечение слота с диапазоном выборки; концы совпадают — не пересечение. */
+export const overlapsRange = (slot: TimeSlot, range: TimeRange): boolean =>
+  slot.start < range.to && slot.end > range.from;
 
 export const validateTimeSlot = (slot: TimeSlot | undefined | null): string | null => {
   if (!slot || typeof slot.start !== 'number' || typeof slot.end !== 'number') {

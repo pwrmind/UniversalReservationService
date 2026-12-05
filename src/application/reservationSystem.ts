@@ -10,6 +10,7 @@ import {
   canTransition,
   generateId,
   isReservationStatus,
+  overlapsRange,
   stripSystemFields,
   validateRecurrenceRule,
   validateReservationInput,
@@ -31,18 +32,14 @@ import type {
   ReservationStatus,
   Resource,
   ResourceId,
+  TimeRange,
   TimeSlot,
   Unsubscribe,
   User,
   UserId
 } from '../domain/types.ts';
 import { Permissions, RESERVATION_STATUSES } from '../domain/types.ts';
-import type {
-  Actor,
-  ReservationSystem,
-  SystemStats,
-  TimeRange
-} from './contracts.ts';
+import type { Actor, ReservationSystem, SystemStats } from './contracts.ts';
 
 export interface ReservationSystemDeps {
   /** Подменяемые часы: нужны тестам и детерминированным сценариям. */
@@ -50,6 +47,9 @@ export interface ReservationSystemDeps {
 }
 
 const TERMINAL_STATUSES: readonly ReservationStatus[] = ['completed', 'cancelled'];
+
+const filterAll = <T>(items: Iterable<T>, filter?: Predicate<T>): T[] =>
+  [...items].filter(item => (filter ? filter(item) : true));
 
 export const createReservationSystem = (
   deps: ReservationSystemDeps = {}
@@ -121,7 +121,7 @@ export const createReservationSystem = (
   const getResource = (id: ResourceId): Option<Resource> => resourcesStore.get(id) ?? null;
 
   const listResources = (filter?: Predicate<Resource>): Resource[] =>
-    [...resourcesStore.values()].filter(item => (filter ? filter(item) : true));
+    filterAll(resourcesStore.values(), filter);
 
   const setResourceActive = (id: ResourceId, isActive: boolean): Result<Resource> => {
     const current = resourcesStore.get(id);
@@ -164,8 +164,7 @@ export const createReservationSystem = (
 
   const getUser = (id: UserId): Option<User> => usersStore.get(id) ?? null;
 
-  const listUsers = (filter?: Predicate<User>): User[] =>
-    [...usersStore.values()].filter(item => (filter ? filter(item) : true));
+  const listUsers = (filter?: Predicate<User>): User[] => filterAll(usersStore.values(), filter);
 
   // --- Бронирования: вспомогательные шаги ---
 
@@ -176,8 +175,11 @@ export const createReservationSystem = (
       if (reservation.resourceId !== resourceId) continue;
       if (reservation.id === excludeId) continue;
       if (TERMINAL_STATUSES.includes(reservation.status)) continue;
-      if (reservation.recurrenceRule) slots.push(...expandRecurrence(reservation.recurrenceRule, reservation.timeSlot, clock()));
-      else slots.push(reservation.timeSlot);
+      if (reservation.recurrenceRule) {
+        slots.push(...expandRecurrence(reservation.recurrenceRule, reservation.timeSlot, clock()));
+      } else {
+        slots.push(reservation.timeSlot);
+      }
     }
     return slots;
   };
@@ -215,7 +217,9 @@ export const createReservationSystem = (
 
     const resource = resourcesStore.get(input.resourceId);
     if (!resource) return missing('Resource', input.resourceId);
-    if (!resource.isActive) return fail(new DomainError(errorCodes.BAD_STATE, `Resource '${resource.id}' is inactive`));
+    if (!resource.isActive) {
+      return fail(new DomainError(errorCodes.BAD_STATE, `Resource '${resource.id}' is inactive`));
+    }
     if (!usersStore.has(input.userId)) return missing('User', input.userId);
 
     const rule = input.recurrenceRule;
@@ -234,7 +238,9 @@ export const createReservationSystem = (
       : [input.timeSlot];
 
     if (occurrences.length === 0) {
-      return fail(new DomainError(errorCodes.VALIDATION, 'Recurrence produced no upcoming occurrences'));
+      return fail(
+        new DomainError(errorCodes.VALIDATION, 'Recurrence produced no upcoming occurrences')
+      );
     }
 
     const timestamp = clock();
@@ -273,7 +279,12 @@ export const createReservationSystem = (
     }
 
     for (const reservation of created) store(reservation);
-    for (const reservation of created) publish('reservation_created', reservation, { seriesId: seriesId ?? null, purpose: reservation.purpose });
+    for (const reservation of created) {
+      publish('reservation_created', reservation, {
+        seriesId: seriesId ?? null,
+        purpose: reservation.purpose
+      });
+    }
     return ok(created);
   };
 
@@ -289,14 +300,24 @@ export const createReservationSystem = (
     if (denied) return denied;
 
     const patch = stripSystemFields(updates);
-    const candidate: Reservation = { ...current, ...patch, id: current.id, createdAt: current.createdAt };
+    const candidate: Reservation = {
+      ...current,
+      ...patch,
+      id: current.id,
+      createdAt: current.createdAt
+    };
     if (validateReservationInput(candidate) !== null) return invalid('Invalid reservation payload');
 
     const nextSlot: TimeSlot = patch.timeSlot ?? current.timeSlot;
     const slotError = validateTimeSlot(nextSlot);
     if (slotError) return invalid(slotError);
     if (isBusy(candidate.resourceId, nextSlot, id)) {
-      return fail(new DomainError(errorCodes.CONFLICT, `Slot overlaps an existing reservation of resource '${candidate.resourceId}'`));
+      return fail(
+        new DomainError(
+          errorCodes.CONFLICT,
+          `Slot overlaps an existing reservation of resource '${candidate.resourceId}'`
+        )
+      );
     }
 
     const updated: Reservation = { ...candidate, updatedAt: clock() };
@@ -344,17 +365,13 @@ export const createReservationSystem = (
   const getReservation = (id: ReservationId): Option<Reservation> => reservationsStore.get(id) ?? null;
 
   const listReservations = (filter?: Predicate<Reservation>): Reservation[] =>
-    [...reservationsStore.values()].filter(item => (filter ? filter(item) : true));
-
-  /** Пересечение диапазона, а не совпадение концов (исправлено относительно наброска). */
-  const withinRange = (slot: TimeSlot, range: TimeRange): boolean =>
-    slot.start < range.to && slot.end > range.from;
+    filterAll(reservationsStore.values(), filter);
 
   const findReservationsByResource = (resourceId: ResourceId, range: TimeRange): Reservation[] =>
-    listReservations(item => item.resourceId === resourceId && withinRange(item.timeSlot, range));
+    listReservations(item => item.resourceId === resourceId && overlapsRange(item.timeSlot, range));
 
   const findReservationsByUser = (userId: UserId, range: TimeRange): Reservation[] =>
-    listReservations(item => item.userId === userId && withinRange(item.timeSlot, range));
+    listReservations(item => item.userId === userId && overlapsRange(item.timeSlot, range));
 
   const checkAvailability = (resourceId: ResourceId, slot: TimeSlot): Result<boolean> => {
     const resource = resourcesStore.get(resourceId);

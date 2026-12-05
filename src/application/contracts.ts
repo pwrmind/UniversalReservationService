@@ -16,11 +16,15 @@ import type {
   ReservationStatus,
   Resource,
   ResourceId,
+  TimeRange,
   TimeSlot,
   Unsubscribe,
   User,
   UserId
 } from '../domain/types.ts';
+
+// TimeRange — значение домена; реэкспорт держит контракт самодостаточным.
+export type { TimeRange };
 
 export interface ReservationSystem {
   // --- Ресурсы ---
@@ -62,11 +66,6 @@ export interface ReservationSystem {
 export interface Actor {
   userId: UserId;
   permissions: readonly string[];
-}
-
-export interface TimeRange {
-  from: number;
-  to: number;
 }
 
 export interface SystemStats {

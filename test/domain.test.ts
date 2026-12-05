@@ -5,7 +5,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { canTransition, timeSlotsOverlap, validateRecurrenceRule, validateTimeSlot } from '../src/domain/validation.ts';
+import {
+  canTransition,
+  overlapsRange,
+  timeSlotsOverlap,
+  validateRecurrenceRule,
+  validateTimeSlot
+} from '../src/domain/validation.ts';
 import { expandRecurrence, overlapsAny } from '../src/domain/recurrence.ts';
 import { EventBus } from '../src/domain/events.ts';
 import type { RecurrenceRule, TimeSlot } from '../src/domain/types.ts';
@@ -71,6 +77,14 @@ test('timeSlotsOverlap / overlapsAny: half-open interval semantics', () => {
   assert.equal(timeSlotsOverlap(slot, { start: 199, end: 300 }), true);
   assert.equal(overlapsAny([{ start: 0, end: 100 }], slot), false);
   assert.equal(overlapsAny([{ start: 150, end: 250 }], slot), true);
+});
+
+test('overlapsRange: half-open range intersection', () => {
+  const slot: TimeSlot = { start: 100, end: 200 };
+  assert.equal(overlapsRange(slot, { from: 200, to: 300 }), false);
+  assert.equal(overlapsRange(slot, { from: 0, to: 100 }), false);
+  assert.equal(overlapsRange(slot, { from: 150, to: 250 }), true);
+  assert.equal(overlapsRange(slot, { from: 0, to: 10_000 }), true);
 });
 
 test('validateTimeSlot: rejects non-numeric and inverted ranges', () => {

@@ -1,9 +1,9 @@
 # Universal Reservation Service
 
-Node.js веб-сервис бронирования ресурсов, собранный из наброска
-`src/UniverstalReservationSystem.ts`. Набросок был одним файлом со смесью
-типов, чистых утилит, замыкания-фасада и демо-скрипта; здесь он разложен
-по слоям, а фасад стал ядром HTTP API.
+Node.js веб-сервис бронирования ресурсов. Изначально это был один файл-набросок
+со смесью типов, чистых утилит, замыкания-фасада и демо-скрипта; набросок
+разложен по слоям, фасад стал ядром HTTP API, а сам файл из дерева удалён —
+весь его код живёт в `src/domain`, `src/application` и `src/http`.
 
 ## Требования
 
@@ -16,7 +16,7 @@ Node.js веб-сервис бронирования ресурсов, собр�
 npm start          # сервер на http://127.0.0.1:3000
 npm run dev        # то же с автоперезапуском
 npm run demo       # консольный сценарий через фасад, без HTTP
-npm test           # 36 тестов: домен, приложение, HTTP
+npm test           # 40 тестов: домен, приложение, HTTP
 npm run typecheck  # tsc --noEmit
 ```
 
@@ -29,17 +29,17 @@ npm run typecheck  # tsc --noEmit
 | --- | --- |
 | `src/domain/types.ts` | Публичные типы и DTO. Только типы и константы, рантайма нет |
 | `src/domain/errors.ts` | `DomainError` с кодами и конструкторы `ok`/`fail` |
-| `src/domain/validation.ts` | Чистые проверки: интервалы, ресурсы, пользователи, правила повторения, машина статусов |
+| `src/domain/validation.ts` | Чистые проверки: интервалы и диапазоны, ресурсы, пользователи, правила повторения, машина статусов |
 | `src/domain/recurrence.ts` | Разворачивание правила повторения в набор интервалов |
 | `src/domain/events.ts` | `EventBus` — подписка, рассылка, изоляция падающих подписчиков |
 | `src/domain/functional.ts` | `compose`/`pipe`/`curry` из наброска |
-| `src/application/contracts.ts` | Контракт фасада: `ReservationSystem`, `Actor`, `TimeRange`, `SystemStats` |
+| `src/application/contracts.ts` | Контракт фасада: `ReservationSystem`, `Actor`, `SystemStats` (`TimeRange` — из домена) |
 | `src/application/reservationSystem.ts` | Реализация фасада: приватные хранилища, конфликты, серии, статусы, права |
 | `src/application/seed.ts` | Начальные данные для демо |
 | `src/http/router.ts` | Маршрутизатор с параметрами пути, различает 404 и 405 |
 | `src/http/context.ts` | Аутентификация вызывающего (`x-user-id` → права) |
 | `src/http/guards.ts` | Проверки прав и обязательных query-параметров |
-| `src/http/json.ts` | Чтение тела с лимитом 64 КБ, отправка JSON и ошибок |
+| `src/http/json.ts` | Чтение тела с лимитом 64 КБ и проверкой «тело — объект», отправка JSON и ошибок |
 | `src/http/errorMapper.ts` | `DomainError.code` → HTTP-статус |
 | `src/http/routes/catalog.ts` | Маршруты ресурсов и пользователей |
 | `src/http/routes/reservations.ts` | Маршруты бронирований |
@@ -47,7 +47,6 @@ npm run typecheck  # tsc --noEmit
 | `src/http/server.ts` | Сборка маршрутов и обработчик запроса |
 | `src/config.ts` | Чтение конфигурации из окружения |
 | `src/index.ts` | Корень сборки: связывает слои и поднимает сервер |
-| `src/UniverstalReservationSystem.ts` | Исходный набросок, сохранён для сравнения |
 
 Зависимости направлены в одну сторону: `http` → `application` → `domain`.
 Домен не знает ни про HTTP, ни про хранилища; HTTP-слой работает только
@@ -110,6 +109,20 @@ npm run typecheck  # tsc --noEmit
 - Ошибки стали типизированными (`DomainError` с кодом), чтобы HTTP-слой
   не угадывал статус по тексту сообщения.
 - Состояние фасада по-прежнему приватно, возвращаемый объект заморожен.
+
+## Что сделано на этом проходе рефакторинга
+
+- HTTP-маршруты не собирают тела ошибок вручную: «нет прав», «не найдено» и
+  «нет параметра» брошивают `DomainError`, а статус и код берёт `errorMapper`.
+- Форма тела запроса проверяется один раз в `readJsonObject`: массив или
+  скаляр — `400`, поэтому в маршрутах не остаётся приведений `as Record<...>`.
+- `TimeRange` и предикат пересечения `overlapsRange` переехали в домен и
+  общие для фасада (`findReservationsByResource/ByUser`) и фильтра
+  `GET /reservations`.
+- Проверки query-параметров сведены к одному `requireRaw`, `assertVisible`
+  берёт имя права из `Permissions`, а не из строкового литерала.
+- Часы фасада подменяются через `createReservationSystem({ now })`, поэтому
+  тесты приложения не зависят от текущего времени.
 
 ## Примеры
 
